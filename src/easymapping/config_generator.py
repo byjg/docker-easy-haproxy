@@ -10,6 +10,19 @@ from .label_handler import DockerLabelHandler
 
 
 class HaproxyConfigGenerator:
+    DEFAULT_BALANCE = "roundrobin"
+
+    # HAProxy refuses the whole configuration, every host included, for one balance it does not know
+    VALID_BALANCE = re.compile(
+        r"roundrobin|static-rr|leastconn|first|source"
+        r"|random(\([1-9]\d*\))?"
+        r"|uri( whole| path-only| (len|depth) [1-9]\d*)*"
+        r"|url_param [\w.-]+( check_post)?"
+        r"|hdr\([\w-]+\)( use_domain_only)?"
+        r"|rdp-cookie(\([\w.-]+\))?",
+        re.ASCII
+    )
+
     def __init__(self, mapping):
         self.mapping = mapping
         self.mapping.setdefault("ssl_mode", 'default')
@@ -215,10 +228,7 @@ class HaproxyConfigGenerator:
                     route["redirect_ssl"] = self.label.get_bool(
                         self.label.create([definition, "redirect_ssl"])
                     )
-                    route["balance"] = self.label.get(
-                        self.label.create([definition, "balance"]),
-                        "roundrobin"
-                    )
+                    route["balance"] = self._balance(definition)
 
                     easymapping[port]["redirect"] = self.label.get_json(
                         self.label.create([definition, "redirect"])
@@ -348,6 +358,13 @@ class HaproxyConfigGenerator:
                         host[flag] = True
 
         return easymapping.values()
+
+    def _balance(self, definition):
+        balance = self.label.get(self.label.create([definition, "balance"])).strip() or self.DEFAULT_BALANCE
+        if not self.VALID_BALANCE.fullmatch(balance):
+            logger_easyhaproxy.warning(f"{definition} - balance '{balance}' is not supported; using {self.DEFAULT_BALANCE}")
+            return self.DEFAULT_BALANCE
+        return balance
 
     def _route_path(self, definition, mode):
         path = self.label.get(self.label.create([definition, "path"]), None)

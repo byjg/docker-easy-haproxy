@@ -22,7 +22,7 @@ sidebar_label: "Container Labels"
 | easyhaproxy.[definition].certbot      | (Optional) Generate certificate with certbot. Do not use with `sslcert` parameter. More info [here](../guides/acme.md).                              | false        | true OR false                                                                                                    |
 | easyhaproxy.[definition].redirect_ssl | (Optional) Redirect all requests to https                                                                                                            | false        | true OR false                                                                                                    |
 | easyhaproxy.[definition].clone_to_ssl | (Optional) Copies the definition to HTTPS (443) and keeps the current port without TLS. The certificate on 443 comes from `certbot`, `sslcert` or the certificates volume; `ssl` has no effect on the current port | false        | true OR false                                                                                                    |
-| easyhaproxy.[definition].balance      | (Optional) HAProxy balance algorithm. See [HAProxy documentation](https://cbonte.github.io/haproxy-dconv/1.8/configuration.html#4.2-balance)         | roundrobin   | roundrobin, source, uri, url_param, hdr, rdp-cookie, leastconn, first, static-rr, rdp-cookie, hdr_dom, map-based |
+| easyhaproxy.[definition].balance      | (Optional) How requests are shared between the containers of the same host and path. See [Balance](#balance).                                        | roundrobin   | leastconn                                                                                                        |
 | easyhaproxy.[definition].proto        | (Optional) Backend server protocol (e.g., fcgi for PHP-FPM, h2 for HTTP/2)                                                                           | *empty*      | fcgi, h2                                                                                                         |
 | easyhaproxy.[definition].socket       | (Optional) Unix socket path for backend connection (alternative to host:port)                                                                        | *empty*      | /run/php/php-fpm.sock                                                                                            |
 
@@ -109,6 +109,28 @@ services:
 - The path reaches the container unchanged: `/api/users` arrives as `/api/users`.
 - Plugins and `proto` belong to each path. The certificate and `redirect_ssl` belong to the host: it is enough that one of its containers asks for them.
 - A path must start with `/` and have no wildcard or regular expression; a container with an invalid path is skipped, and the log says why. Paths need `mode` http.
+
+### Balance
+
+`easyhaproxy.[definition].balance` takes an [HAProxy algorithm](https://docs.haproxy.org/3.3/configuration.html#4.2-balance):
+
+| Value                                                        | The container is chosen by                       |
+|--------------------------------------------------------------|--------------------------------------------------|
+| `roundrobin`, `static-rr`                                    | Turns                                            |
+| `leastconn`                                                  | Fewest open connections                          |
+| `first`                                                      | The first one with a free connection slot        |
+| `random`, `random(2)`                                        | Chance                                           |
+| `source`                                                     | Client IP                                        |
+| `uri`, with `whole`, `path-only`, `len 10` or `depth 2`      | Request URI (`http` mode)                        |
+| `url_param name`, with `check_post`                          | A parameter of the query string (`http` mode)    |
+| `hdr(name)`, with `use_domain_only`                          | A request header (`http` mode)                   |
+| `rdp-cookie`, `rdp-cookie(name)`                             | RDP cookie                                       |
+
+Any other value is replaced by `roundrobin`, and the log says so. The containers of the same host and path must have the same value.
+
+:::note
+Until version 6.5 this option was ignored, and every backend used `roundrobin`.
+:::
 
 ### TCP Mode
 

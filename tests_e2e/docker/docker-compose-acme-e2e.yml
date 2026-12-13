@@ -53,6 +53,8 @@ services:
       PEBBLE_VA_NOSLEEP: 1
       # Actually perform challenge validation (not always valid)
       PEBBLE_VA_ALWAYS_VALID: 0
+      # Pebble rejects 5% of the valid nonces by default, which fails the test at random
+      PEBBLE_WFE_NONCEREJECT: 0
     volumes:
       # Custom config to use port 80 for validation
       - ./pebble-config.json:/test/my-pebble-config.json:ro
