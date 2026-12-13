@@ -175,10 +175,8 @@ class FastcgiPlugin(PluginInterface):
         if not self.enabled:
             return PluginResult()
 
-        # Generate a unique fcgi-app name based on the domain
-        # Replace dots and colons with underscores for valid HAProxy identifier
-        domain_safe = context.domain.replace(".", "_").replace(":", "_")
-        fcgi_app_name = f"fcgi_{domain_safe}"
+        # Generate a unique fcgi-app name based on the domain and path
+        fcgi_app_name = f"fcgi_{context.safe_name}"
 
         # Generate the use-fcgi-app directive for the backend
         backend_config = f"use-fcgi-app {fcgi_app_name}"

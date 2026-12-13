@@ -128,12 +128,13 @@ frontend {{ mode }}_in_{{ o["port"] }}
 
     {% for k in o["hosts"] -%}
         {% set host = k.replace(".", "_") + "_{0}".format(o["port"]) %}
-backend srv_{{ host }}
+        {% for path, route in routes(o["hosts"][k]) %}
+backend srv_{{ host }}{{ path.suffix }}
     balance {{ o["balance"] | default("roundrobin") }}
     mode {{ mode }}
-        {% if o["hosts"][k]["plugin_configs"] is defined and o["hosts"][k]["plugin_configs"] | length > 0 %}
+        {% if route["plugin_configs"] is defined and route["plugin_configs"] | length > 0 %}
     # Domain Plugin Configurations for {{ k }}
-            {% for config in o["hosts"][k]["plugin_configs"] %}
+            {% for config in route["plugin_configs"] %}
 {{ config | indent(4, first=True) }}
             {% endfor %}
         {% endif %}
@@ -147,8 +148,9 @@ backend srv_{{ host }}
     option tcp-check
     tcp-check connect{{ " ssl" if o["ssl-check"] == "ssl" }}
         {% endif %}
-        {% for c in o["hosts"][k]["containers"] %}
-    server srv-{{ loop.index0 }} {{ c }} check weight 1{{ " verify none" if o["ssl-check"] == "ssl" }}{{ " proto " + o["hosts"][k]["proto"] if o["hosts"][k].get("proto") }}
+        {% for c in route["containers"] %}
+    server srv-{{ loop.index0 }} {{ c }} check weight 1{{ " verify none" if o["ssl-check"] == "ssl" }}{{ " proto " + route["proto"] if route.get("proto") }}
+        {% endfor %}
         {% endfor %}
     {% endfor %}
 {% endfor %}

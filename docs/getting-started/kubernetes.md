@@ -233,6 +233,35 @@ spec:
 
 More info in the [ACME guide](../guides/acme.md). Make sure ports 80 and 443 are publicly reachable.
 
+## Paths
+
+The paths of a rule can go to different Services:
+
+```yaml
+spec:
+  ingressClassName: easyhaproxy
+  rules:
+  - host: example.org
+    http:
+      paths:
+      - path: /api
+        pathType: Prefix
+        backend:
+          service:
+            name: api
+            port:
+              number: 3000
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: web
+            port:
+              number: 8080
+```
+
+The order of the paths does not matter. See [Paths](../reference/container-labels.md#paths) for how they match. The annotations of an Ingress apply to all its paths; to give a path its own plugins, put it in another Ingress with the same host.
+
 ## Custom SSL Certificates
 
 Create a secret with your certificate and key and associate it with your ingress:
@@ -268,7 +297,11 @@ spec:
 ## Important Limitations
 
 - The implementation doesn't support all ingress properties or wildcard domains.
-- EasyHAProxy reads all `spec.rules[].host` values but parses only the **first path** per rule.
+- `Exact` and `Prefix` paths follow the Kubernetes definition; `ImplementationSpecific` is treated as `Prefix`. Wildcards and regular expressions in a path are not supported: that path is skipped, and the log says why.
+
+:::warning Upgrading from 6.5 or earlier
+EasyHAProxy used to read only the first path of each rule and sent it **all** the traffic of the host. Now each path gets only its own requests. If an Ingress has no `/` path (only `/api`, for example), the rest of the host answers 404: add a `/` path if a service must receive it.
+:::
 
 ----
 [Open source ByJG](http://opensource.byjg.com)

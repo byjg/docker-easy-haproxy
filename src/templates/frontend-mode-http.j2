@@ -19,7 +19,13 @@
     use_backend certbot_backend if is_certbot_{{ host }} is_rule_{{ host }}
     {% endif %}
     {% if not o["hosts"][k]["redirect_ssl"] %}
-    use_backend srv_{{ host }} if is_rule_{{ host }}
+    {% for path, route in routes(o["hosts"][k]) %}
+    {% set name = host + path.suffix %}
+    {% for condition in path.conditions %}
+    acl is_path_{{ name }} {{ condition }}
+    {% endfor %}
+    use_backend srv_{{ name }} if is_rule_{{ host }}{{ " is_path_" + name if not path.is_catch_all }}
+    {% endfor %}
     {% endif %}
     {% endfor %}
     default_backend no_route

@@ -1,0 +1,28 @@
+{
+  "web": {
+    "easyhaproxy.http.host": "www.example.com",
+    "easyhaproxy.http.localport": "8080",
+    "easyhaproxy.http.clone_to_ssl": "true"
+  },
+  "auth": {
+    "easyhaproxy.http.host": "www.example.com",
+    "easyhaproxy.http.localport": "9000",
+    "easyhaproxy.http.path": "/auth"
+  },
+  "auth-admin": {
+    "easyhaproxy.http.host": "www.example.com",
+    "easyhaproxy.http.localport": "9001",
+    "easyhaproxy.http.path": "/auth/admin/"
+  },
+  "health": {
+    "easyhaproxy.http.host": "www.example.com",
+    "easyhaproxy.http.localport": "9002",
+    "easyhaproxy.http.path": "/auth",
+    "easyhaproxy.http.path_type": "exact"
+  },
+  "api-only": {
+    "easyhaproxy.http.host": "api.example.com",
+    "easyhaproxy.http.localport": "7000",
+    "easyhaproxy.http.path": "/v1"
+  }
+}

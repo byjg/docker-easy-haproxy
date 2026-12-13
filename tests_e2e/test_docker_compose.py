@@ -1103,6 +1103,60 @@ class TestHostRouting:
 
 
 # =============================================================================
+# Test: docker-compose-path-routing.yml - Path Routing
+# =============================================================================
+
+def service_at(url: str, host: str) -> str:
+    """Return the name of the service that answered this URL, or the status code if none did"""
+    response = requests.get(url, headers={"Host": host}, verify=False)
+    if response.headers.get("Content-Type") != "application/json":
+        return str(response.status_code)
+    return response.json()["name"]
+
+
+PATH_HTTP = "http://127.0.0.1:19920"
+PATH_HTTPS = "https://127.0.0.1:19921"
+
+
+@pytest.fixture(scope="class")
+def docker_compose_path_routing() -> Generator[None, None, None]:
+    """Fixture for docker-compose-path-routing.yml"""
+    fixture = DockerComposeFixture(
+        str(DOCKER_DIR / "docker-compose-path-routing.yml"),
+        health_check=lambda: service_at(f"{PATH_HTTP}/v1", "api.local") == "api"
+    )
+    fixture.up()
+    yield
+    fixture.down()
+
+
+@pytest.mark.path_routing
+class TestPathRouting:
+    """Tests for docker-compose-path-routing.yml: the paths of one domain go to different services"""
+
+    @pytest.mark.parametrize("base", [PATH_HTTP, PATH_HTTPS])
+    @pytest.mark.parametrize("path,expected", [
+        ("/", "web"),
+        ("/authors", "web"),
+        ("/auth", "auth"),
+        ("/auth/", "auth"),
+        ("/auth?next=/", "auth"),
+        ("/auth/login", "auth"),
+        ("/auth/admin", "auth-admin"),
+        ("/auth/admin/users", "auth-admin"),
+        ("/auth/ping", "ping"),
+        ("/auth/ping/x", "auth"),
+    ])
+    def test_path_picks_the_service(self, docker_compose_path_routing, base, path, expected):
+        assert service_at(base + path, "host2.local") == expected
+
+    def test_host_with_only_a_path(self, docker_compose_path_routing):
+        """What no path matches is a 404"""
+        assert service_at(f"{PATH_HTTP}/v1/users", "api.local") == "api"
+        assert service_at(f"{PATH_HTTP}/", "api.local") == "404"
+
+
+# =============================================================================
 # Helper functions for manual testing
 # =============================================================================
 

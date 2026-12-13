@@ -377,7 +377,10 @@ class PluginContext:
     domain: Optional[str] = None    # Domain name (for DOMAIN plugins)
     port: Optional[str] = None      # Port (for DOMAIN plugins)
     host_config: Optional[dict] = None  # Domain-specific config
+    path_suffix: str = ""           # Differs for each path of the domain; empty for the catch-all
 ```
+
+A domain plugin runs once for each [path](../reference/container-labels.md#paths) of the domain. Use `context.safe_name` (domain and path) to name anything that must be unique, such as a file or an HAProxy section.
 
 ### PluginResult
 

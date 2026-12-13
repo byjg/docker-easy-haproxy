@@ -488,6 +488,16 @@ def k8s_service(kind_cluster) -> Generator[str, None, None]:
 
 
 @pytest.fixture(scope="class")
+def k8s_path_routing(kind_cluster) -> Generator[str, None, None]:
+    """Fixture for path-routing.yml"""
+    kubectl_cmd = kind_cluster["kubectl"]
+    fixture = KubernetesFixture("path-routing.yml", kubectl_cmd, namespace="default")
+    fixture.apply()
+    yield kubectl_cmd
+    fixture.delete()
+
+
+@pytest.fixture(scope="class")
 def k8s_ip_whitelist(kind_cluster) -> Generator[str, None, None]:
     """Fixture for ip-whitelist.yml"""
     kubectl_cmd = kind_cluster["kubectl"]
@@ -874,7 +884,7 @@ def wait_for_easyhaproxy_discovery(kubectl_cmd: str, expected_host: str, timeout
     return True
 
 
-def wait_for_json_response(host: str, extra_headers: list = None, timeout: int = 30) -> dict:
+def wait_for_json_response(host: str, extra_headers: list = None, timeout: int = 30, path: str = "") -> dict:
     """
     Wait until the given host returns a valid JSON response via HAProxy.
 
@@ -887,7 +897,7 @@ def wait_for_json_response(host: str, extra_headers: list = None, timeout: int =
     last_returncode = None
 
     while time.time() - start < timeout:
-        cmd = ["curl", "-s", "-H", f"Host: {host}", f"http://localhost:{HTTP_PORT}"]
+        cmd = ["curl", "-s", "-H", f"Host: {host}", f"http://localhost:{HTTP_PORT}{path}"]
         if extra_headers:
             for h in extra_headers:
                 cmd += ["-H", h]
@@ -998,6 +1008,29 @@ class TestBasicService:
         assert result.returncode == 0, f"Curl failed with return code {result.returncode}"
         assert "My Host Example" in result.stdout, \
             f"Expected 'My Host Example' in response for www.example.org, got: {result.stdout}"
+
+
+# =============================================================================
+# Test: path-routing.yml - Path Routing
+# =============================================================================
+
+@pytest.mark.kubernetes
+class TestPathRouting:
+    """Tests for path-routing.yml - the paths of one rule go to different services"""
+
+    @pytest.mark.parametrize("path,expected", [
+        ("/", "path-web"),
+        ("/authors", "path-web"),
+        ("/auth", "path-auth"),
+        ("/auth/login", "path-auth"),
+    ])
+    def test_path_picks_the_service(self, k8s_path_routing, path, expected):
+        for deployment in ("path-web", "path-auth"):
+            subprocess.run(
+                [k8s_path_routing, "wait", "--for=condition=Available", f"deployment/{deployment}", "--timeout=60s"],
+                check=True
+            )
+        assert wait_for_json_response("paths.example.org", path=path)["name"] == expected
 
 
 # =============================================================================

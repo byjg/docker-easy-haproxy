@@ -186,7 +186,7 @@ def test_rules_to_different_services_do_not_share_routes():
     ingress = create_mock_ingress({})
     second = Mock()
     second.host = "second.example.com"
-    second.http.paths = [Mock()]
+    second.http.paths = [Mock(path="/", path_type="Prefix")]
     second.http.paths[0].backend.service.name = "other-service"
     second.http.paths[0].backend.service.port.number = 9090
     ingress.spec.rules.append(second)

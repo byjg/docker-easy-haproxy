@@ -1,0 +1,130 @@
+# ==============================================================================
+# EXAMPLE: Path Routing
+# ==============================================================================
+#
+# WHAT THIS DEMONSTRATES:
+# - One Ingress rule whose paths go to different services
+#
+# HOW TO START:
+# ```bash
+# kubectl apply -f path-routing.yml
+# ```
+#
+# HOW TO VERIFY IT'S WORKING:
+# ```bash
+# curl -H "Host: paths.example.org" http://<node-ip>/             # "name":"path-web"
+# curl -H "Host: paths.example.org" http://<node-ip>/auth/login   # "name":"path-auth"
+# curl -H "Host: paths.example.org" http://<node-ip>/authors      # "name":"path-web"
+# ```
+#
+# CLEAN UP:
+# ```bash
+# kubectl delete -f path-routing.yml
+# ```
+#
+# ==============================================================================
+
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: path-routing
+  namespace: default
+spec:
+  ingressClassName: easyhaproxy
+  rules:
+  - host: paths.example.org
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: path-web
+            port:
+              name: http
+      - path: /auth
+        pathType: Prefix
+        backend:
+          service:
+            name: path-auth
+            port:
+              name: http
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: path-web
+  namespace: default
+spec:
+  ports:
+  - name: http
+    port: 8080
+  selector:
+    app: path-web
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: path-web
+  namespace: default
+spec:
+  selector:
+    matchLabels:
+      app: path-web
+  template:
+    metadata:
+      labels:
+        app: path-web
+    spec:
+      containers:
+      - name: echo
+        image: byjg/static-httpserver:0.6.0
+        env:
+        - name: ECHO_MODE
+          value: "true"
+        - name: SERVER_NAME
+          value: path-web
+        ports:
+        - containerPort: 8080
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: path-auth
+  namespace: default
+spec:
+  ports:
+  - name: http
+    port: 8080
+  selector:
+    app: path-auth
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: path-auth
+  namespace: default
+spec:
+  selector:
+    matchLabels:
+      app: path-auth
+  template:
+    metadata:
+      labels:
+        app: path-auth
+    spec:
+      containers:
+      - name: echo
+        image: byjg/static-httpserver:0.6.0
+        env:
+        - name: ECHO_MODE
+          value: "true"
+        - name: SERVER_NAME
+          value: path-auth
+        ports:
+        - containerPort: 8080

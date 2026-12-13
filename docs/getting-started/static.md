@@ -85,6 +85,16 @@ containers:
     ip: ["container:80"]
     ssl: true                # Enable SSL for this port
 
+  # Paths of one host to different services
+  "host2.com.br:80":
+    ip: ["web:8080"]         # What no path matches. Without it: 404
+    paths:
+      "/api":
+        ip: ["api:3000"]     # /api and everything below it
+      "/ping":
+        ip: ["ping:8080"]
+        path_type: exact     # Default `prefix`. Only /ping itself
+
   # Redirect www → main domain
   "www.host1.com.br:80":
     ip: ["container:5000"]
@@ -94,6 +104,8 @@ containers:
 :::note SSL Certificates in Static Mode
 The only way to provide SSL certificates in static configuration mode is to map the certificate files as a Docker volume. See the [SSL documentation](../guides/ssl.md) to learn how to configure this.
 :::
+
+A path starts with the options of its host and can override them. See [Paths](../reference/container-labels.md#paths) for how they match.
 
 ---
 
