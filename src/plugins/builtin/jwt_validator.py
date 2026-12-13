@@ -217,9 +217,8 @@ class JwtValidatorPlugin(PluginInterface):
         if self.pubkey_path:
             pubkey_file = self.pubkey_path
         elif self.pubkey:
-            # Generate path for pubkey based on domain
-            domain_safe = context.domain.replace(".", "_").replace(":", "_")
-            pubkey_file = f"{self.jwt_keys_dir}/{domain_safe}_pubkey.pem"
+            # Generate path for pubkey based on domain and path
+            pubkey_file = f"{self.jwt_keys_dir}/{context.safe_name}_pubkey.pem"
 
             # Write the public key file (with error handling for test environments)
             try:

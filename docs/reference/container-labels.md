@@ -13,6 +13,8 @@ sidebar_label: "Container Labels"
 | easyhaproxy.[definition].mode         | (Optional) Is this `http` or `tcp` mode in HAProxy.                                                                                                  | http         | http or tcp                                                                                                      |
 | easyhaproxy.[definition].port         | (Optional) Port HAProxy will listen for the host.                                                                                                    | 80           | 3000                                                                                                             |
 | easyhaproxy.[definition].localport    | (Optional) Port container is listening.                                                                                                              | 80           | 8080                                                                                                             |
+| easyhaproxy.[definition].path         | (Optional) Only requests for this path go to the container. See [Paths](#paths).                                                                     | *empty*      | /api                                                                                                             |
+| easyhaproxy.[definition].path_type    | (Optional) `prefix` matches the path and everything below it; `exact` only the path itself.                                                          | prefix       | prefix or exact                                                                                                  |
 | easyhaproxy.[definition].redirect     | (Optional) JSON containing key/value pair from host/to URL redirect.                                                                                 | *empty*      | \{"foo.com":"https://bla.com", "bar.com":"https://bar.org"}                                                      |
 | easyhaproxy.[definition].sslcert      | (Optional) Cert PEM Base64 encoded. Do not use this if `certbot` is enabled.                                                                         | *empty*      | base64 cert + key                                                                                                |
 | easyhaproxy.[definition].ssl          | (Optional) If `true` you need to provide certificate as a file. See below. Do not use with `sslcert`.                                                | false        | true or false                                                                                                    |
@@ -80,6 +82,33 @@ services:
         express.byjg.com.br,
         admin.byjg.com.br
 ```
+
+### Paths
+
+Containers can share a host, each serving a path of it:
+
+```yaml title="One host, two services"
+services:
+  web:
+    image: some/web
+    labels:
+      easyhaproxy.http.host: example.com
+      easyhaproxy.http.localport: 8080
+
+  api:
+    image: some/api
+    labels:
+      easyhaproxy.http.host: example.com
+      easyhaproxy.http.localport: 3000
+      easyhaproxy.http.path: /api
+```
+
+- A prefix matches whole segments: `/api` matches `/api` and `/api/users`, not `/apis`.
+- An exact path wins over a prefix, and the longest prefix over a shorter one, whatever the order of the containers.
+- A container without `path` gets what no path matched. If there is none, the answer is 404.
+- The path reaches the container unchanged: `/api/users` arrives as `/api/users`.
+- Plugins and `proto` belong to each path. The certificate and `redirect_ssl` belong to the host: it is enough that one of its containers asks for them.
+- A path must start with `/` and have no wildcard or regular expression; a container with an invalid path is skipped, and the log says why. Paths need `mode` http.
 
 ### TCP Mode
 

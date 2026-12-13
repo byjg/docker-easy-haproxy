@@ -71,6 +71,7 @@ markers = [
     "proxy_headers: marks tests for proxy headers",
     "swarm: marks tests for Docker Swarm mode",
     "host_routing: marks tests for host routing across ports",
+    "path_routing: marks tests for path routing inside a host",
 ]
 
 [tool.ruff]

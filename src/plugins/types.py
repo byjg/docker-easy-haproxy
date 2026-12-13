@@ -18,6 +18,12 @@ class PluginContext:
     domain: str | None = None    # Domain name (for DOMAIN plugins)
     port: str | None = None      # Port (for DOMAIN plugins)
     host_config: dict | None = None  # Domain-specific config
+    path_suffix: str = ""        # Differs for each path of the domain; empty for the catch-all
+
+    @property
+    def safe_name(self) -> str:
+        """Domain and path as a valid, unique HAProxy identifier (for DOMAIN plugins)"""
+        return self.domain.replace(".", "_").replace(":", "_") + self.path_suffix
 
 
 @dataclass

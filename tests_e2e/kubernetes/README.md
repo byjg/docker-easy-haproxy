@@ -22,6 +22,7 @@ See header comments in each file for detailed setup instructions.
 | File                               | Description                                |
 |------------------------------------|--------------------------------------------|
 | [service.yml](service.yml)         | Basic HTTP ingress with multiple domains   |
+| [path-routing.yml](path-routing.yml) | Paths of one domain to different services |
 | [service_tls.yml](service_tls.yml) | HTTPS/TLS ingress with custom certificates |
 
 ## Plugin Examples

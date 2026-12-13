@@ -1,0 +1,113 @@
+# ==============================================================================
+# EXAMPLE: Path Routing
+# ==============================================================================
+#
+# WHAT THIS DEMONSTRATES:
+# - One domain whose paths go to different services.
+# - A prefix matches whole segments: /auth matches /auth/login, not /authors.
+# - An exact path wins over a prefix, and the longest prefix over a shorter one.
+# - The path reaches the service unchanged.
+# - A domain with only a path answers 404 for the rest.
+#
+# The services run byjg/static-httpserver in echo mode: each answers with JSON
+# naming itself ("name") and showing the request it received.
+#
+# HOW TO START:
+# ```bash
+# docker compose -f docker-compose-path-routing.yml up -d
+# ```
+#
+# HOW TO VERIFY IT'S WORKING:
+# ```bash
+# curl -H "Host: host2.local" localhost:19920/             # "name":"web"
+# curl -H "Host: host2.local" localhost:19920/auth/login   # "name":"auth"
+# curl -H "Host: host2.local" localhost:19920/authors      # "name":"web"
+# curl -I -H "Host: api.local" localhost:19920/            # HTTP/1.1 404 Not Found
+# ```
+#
+# CLEAN UP:
+# ```bash
+# docker compose -f docker-compose-path-routing.yml down
+# ```
+#
+# ==============================================================================
+
+services:
+  haproxy:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    image: byjg/easy-haproxy:local
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./host2.local.pem:/etc/easyhaproxy/certs/haproxy/host2.local.pem
+    healthcheck:
+      test: ["CMD", "curl", "-f", "-u", "admin:password", "http://localhost:1936"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    environment:
+      EASYHAPROXY_DISCOVER: docker
+      HAPROXY_USERNAME: admin
+      HAPROXY_PASSWORD: password
+      HAPROXY_STATS_PORT: 1936
+    ports:
+      - "19920:80/tcp"
+      - "19921:443/tcp"
+
+  web:
+    image: byjg/static-httpserver:0.6.0
+    environment:
+      ECHO_MODE: "true"
+      SERVER_NAME: web
+    labels:
+      easyhaproxy.http.host: host2.local
+      easyhaproxy.http.port: 80
+      easyhaproxy.http.localport: 8080
+      easyhaproxy.http.clone_to_ssl: true
+
+  auth:
+    image: byjg/static-httpserver:0.6.0
+    environment:
+      ECHO_MODE: "true"
+      SERVER_NAME: auth
+    labels:
+      easyhaproxy.http.host: host2.local
+      easyhaproxy.http.port: 80
+      easyhaproxy.http.localport: 8080
+      easyhaproxy.http.path: /auth
+
+  auth-admin:
+    image: byjg/static-httpserver:0.6.0
+    environment:
+      ECHO_MODE: "true"
+      SERVER_NAME: auth-admin
+    labels:
+      easyhaproxy.http.host: host2.local
+      easyhaproxy.http.port: 80
+      easyhaproxy.http.localport: 8080
+      easyhaproxy.http.path: /auth/admin
+
+  ping:
+    image: byjg/static-httpserver:0.6.0
+    environment:
+      ECHO_MODE: "true"
+      SERVER_NAME: ping
+    labels:
+      easyhaproxy.http.host: host2.local
+      easyhaproxy.http.port: 80
+      easyhaproxy.http.localport: 8080
+      easyhaproxy.http.path: /auth/ping
+      easyhaproxy.http.path_type: exact
+
+  api:
+    image: byjg/static-httpserver:0.6.0
+    environment:
+      ECHO_MODE: "true"
+      SERVER_NAME: api
+    labels:
+      easyhaproxy.http.host: api.local
+      easyhaproxy.http.port: 80
+      easyhaproxy.http.localport: 8080
+      easyhaproxy.http.path: /v1

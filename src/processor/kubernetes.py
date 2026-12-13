@@ -6,12 +6,15 @@ import time
 from kubernetes import client, config
 from kubernetes.client.rest import ApiException
 
-from functions import Consts, ContainerEnv, Functions, logger_easyhaproxy
+from functions import Consts, ContainerEnv, Functions, RoutePath, logger_easyhaproxy
 
 from .interface import ProcessorInterface
 
 
 class Kubernetes(ProcessorInterface):
+    # ImplementationSpecific is ours to define: a prefix, like a path without pathType
+    PATH_TYPES = {"Exact": RoutePath.EXACT, "Prefix": RoutePath.PREFIX, "ImplementationSpecific": RoutePath.PREFIX}
+
     def __init__(self, filename=None, api_instance=None, v1=None):
         self.parsed_object = None
 
@@ -447,59 +450,68 @@ class Kubernetes(ProcessorInterface):
             if rule.http is None:
                 logger_easyhaproxy.warn(f"Ingress {ingress_name} - Rule {rule.host} has no paths; skipped")
                 continue
-            backend = rule.http.paths[0].backend
-            if backend.service is None:
-                logger_easyhaproxy.warn(f"Ingress {ingress_name} - Rule {rule.host} - Only a Service backend is supported; skipped")
-                continue
+            for http_path in rule.http.paths:
+                try:
+                    route_path = RoutePath(http_path.path, self.PATH_TYPES.get(http_path.path_type))
+                except ValueError as e:
+                    logger_easyhaproxy.warn(f"Ingress {ingress_name} - Rule {rule.host} - Skipped: {e}")
+                    continue
+                backend = http_path.backend
+                if backend.service is None:
+                    logger_easyhaproxy.warn(f"Ingress {ingress_name} - Rule {rule.host} - Only a Service backend is supported; skipped")
+                    continue
 
-            service_name = backend.service.name
-            try:
-                service = self.api_instance.read_namespaced_service(service_name, ingress.metadata.namespace)
-            except ApiException as e:
-                logger_easyhaproxy.warn(f"Ingress {ingress_name} - Service {service_name} - Failed: '{e}'")
-                continue
+                service_name = backend.service.name
+                try:
+                    service = self.api_instance.read_namespaced_service(service_name, ingress.metadata.namespace)
+                except ApiException as e:
+                    logger_easyhaproxy.warn(f"Ingress {ingress_name} - Service {service_name} - Failed: '{e}'")
+                    continue
 
-            # A headless Service has the string "None"; an ExternalName Service has no cluster IP
-            cluster_ip = service.spec.cluster_ip
-            if cluster_ip in (None, "None"):
-                logger_easyhaproxy.warn(f"Ingress {ingress_name} - Service {service_name} has no cluster IP (headless or ExternalName); skipped")
-                continue
+                # A headless Service has the string "None"; an ExternalName Service has no cluster IP
+                cluster_ip = service.spec.cluster_ip
+                if cluster_ip in (None, "None"):
+                    logger_easyhaproxy.warn(f"Ingress {ingress_name} - Service {service_name} has no cluster IP (headless or ExternalName); skipped")
+                    continue
 
-            port_number = self._service_port(backend.service.port, service)
-            if port_number is None:
-                logger_easyhaproxy.warn(f"Ingress {ingress_name} - Service {service_name} has no port named '{backend.service.port.name}'; skipped")
-                continue
+                port_number = self._service_port(backend.service.port, service)
+                if port_number is None:
+                    logger_easyhaproxy.warn(f"Ingress {ingress_name} - Service {service_name} has no port named '{backend.service.port.name}'; skipped")
+                    continue
 
-            rule_data = {}
-            definition = f"{self.label}.{rule.host.replace('.', '-')}_{port_number}"
-            rule_data[f"{definition}.host"] = rule.host
-            rule_data[f"{definition}.port"] = listen_port
-            rule_data[f"{definition}.localport"] = port_number
-            if rule.host in ssl_hosts:
-                rule_data[f"{definition}.clone_to_ssl"] = 'true'
-            if redirect_ssl is not None:
-                rule_data[f"{definition}.redirect_ssl"] = redirect_ssl
-            if certbot is not None:
-                rule_data[f"{definition}.certbot"] = certbot
-            if redirect is not None:
-                rule_data[f"{definition}.redirect"] = redirect
-            if mode is not None:
-                rule_data[f"{definition}.mode"] = mode
-            if proto is not None:
-                rule_data[f"{definition}.proto"] = proto
-            rule_data[f"{definition}.balance"] = self._check_annotation(annotations, f"{self.label}.balance", "roundrobin")
+                rule_data = {}
+                definition = f"{self.label}.{rule.host.replace('.', '-')}_{port_number}{route_path.suffix}"
+                rule_data[f"{definition}.host"] = rule.host
+                rule_data[f"{definition}.port"] = listen_port
+                rule_data[f"{definition}.localport"] = port_number
+                if not route_path.is_catch_all:
+                    rule_data[f"{definition}.path"] = route_path.path
+                    rule_data[f"{definition}.path_type"] = route_path.type
+                if rule.host in ssl_hosts:
+                    rule_data[f"{definition}.clone_to_ssl"] = 'true'
+                if redirect_ssl is not None:
+                    rule_data[f"{definition}.redirect_ssl"] = redirect_ssl
+                if certbot is not None:
+                    rule_data[f"{definition}.certbot"] = certbot
+                if redirect is not None:
+                    rule_data[f"{definition}.redirect"] = redirect
+                if mode is not None:
+                    rule_data[f"{definition}.mode"] = mode
+                if proto is not None:
+                    rule_data[f"{definition}.proto"] = proto
+                rule_data[f"{definition}.balance"] = self._check_annotation(annotations, f"{self.label}.balance", "roundrobin")
 
-            # Add plugin configuration
-            if plugins is not None:
-                rule_data[f"{definition}.plugins"] = plugins
+                # Add plugin configuration
+                if plugins is not None:
+                    rule_data[f"{definition}.plugins"] = plugins
 
-            # Add plugin-specific configurations
-            for plugin_key, plugin_value in plugin_annotations.items():
-                # Convert easyhaproxy.plugin.X.Y to easyhaproxy.{definition}.plugin.X.Y
-                plugin_config_key = f"{definition}.plugin." + plugin_key[len(plugin_prefix):]
-                rule_data[plugin_config_key] = plugin_value
+                # Add plugin-specific configurations
+                for plugin_key, plugin_value in plugin_annotations.items():
+                    # Convert easyhaproxy.plugin.X.Y to easyhaproxy.{definition}.plugin.X.Y
+                    plugin_config_key = f"{definition}.plugin." + plugin_key[len(plugin_prefix):]
+                    rule_data[plugin_config_key] = plugin_value
 
-            routes.setdefault(cluster_ip, dict(data)).update(rule_data)
+                routes.setdefault(cluster_ip, dict(data)).update(rule_data)
 
         return routes
 

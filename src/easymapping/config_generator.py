@@ -4,7 +4,7 @@ import re
 
 from jinja2 import Environment, FileSystemLoader
 
-from functions import Consts, logger_easyhaproxy
+from functions import Consts, RoutePath, logger_easyhaproxy
 
 from .label_handler import DockerLabelHandler
 
@@ -91,6 +91,7 @@ class HaproxyConfigGenerator:
         template = env.get_template('haproxy.cfg.j2')
         return template.render(
             data=self.mapping,
+            routes=self._routes,
             global_plugin_configs=self.global_plugin_configs,
             defaults_plugin_configs=self.defaults_plugin_configs,
             dashboard_server_port=Consts.DASHBOARD_SERVER_PORT,
@@ -99,6 +100,7 @@ class HaproxyConfigGenerator:
 
     def parse(self, container_metadata):
         easymapping = dict()
+        cloned_hosts = set()  # (port, hostname) copied to 443
 
         for container in container_metadata:
             d = container_metadata[container]
@@ -184,13 +186,23 @@ class HaproxyConfigGenerator:
                     ""
                 )
 
+                try:
+                    route_path = self._route_path(definition, easymapping[port]["mode"])
+                except ValueError as e:
+                    logger_easyhaproxy.warning(f"{d[host_label]}:{port} - Skipped: {e}")
+                    continue
+
                 for hostname in sorted(d[host_label].split(",")):
                     hostname = hostname.strip()
                     self.serving_hosts.append(f"{hostname}:{port}")
-                    easymapping[port]["hosts"].setdefault(hostname, {})
-                    easymapping[port]["hosts"][hostname].setdefault("containers", [])
-                    easymapping[port]["hosts"][hostname].setdefault("certbot", False)
-                    easymapping[port]["hosts"][hostname].setdefault("proto", proto)
+                    # The host is its own catch-all route; the other paths go under "paths"
+                    host = easymapping[port]["hosts"].setdefault(hostname, {})
+                    if route_path.is_catch_all:
+                        route = host
+                    else:
+                        route = host.setdefault("paths", {}).setdefault(route_path, {})
+                    route.setdefault("containers", [])
+                    route.setdefault("proto", proto)
 
                     # Determine server address: Unix socket or TCP host:port
                     if socket_path:
@@ -198,12 +210,12 @@ class HaproxyConfigGenerator:
                     else:
                         server_address = f"{container}:{ct_port}"
 
-                    easymapping[port]["hosts"][hostname]["containers"] += [server_address]
-                    easymapping[port]["hosts"][hostname]["certbot"] = certbot
-                    easymapping[port]["hosts"][hostname]["redirect_ssl"] = self.label.get_bool(
+                    route["containers"] += [server_address]
+                    route["certbot"] = certbot
+                    route["redirect_ssl"] = self.label.get_bool(
                         self.label.create([definition, "redirect_ssl"])
                     )
-                    easymapping[port]["hosts"][hostname]["balance"] = self.label.get(
+                    route["balance"] = self.label.get(
                         self.label.create([definition, "balance"]),
                         "roundrobin"
                     )
@@ -223,7 +235,8 @@ class HaproxyConfigGenerator:
                                 container_env=self.mapping,
                                 domain=hostname,
                                 port=port,
-                                host_config=easymapping[port]["hosts"][hostname]
+                                host_config=route,
+                                path_suffix=route_path.suffix
                             )
 
                             # Check if plugins are enabled for this domain (from labels)
@@ -261,10 +274,10 @@ class HaproxyConfigGenerator:
                             # Extract all plugin configs in a single loop
                             plugin_configs_for_host = []
                             for result in domain_results:
-                                # Allow plugins to override host-level config (e.g. proto)
+                                # Allow plugins to override the config of the route (e.g. proto)
                                 if result.modified_easymapping:
                                     for key, value in result.modified_easymapping.items():
-                                        easymapping[port]["hosts"][hostname][key] = value
+                                        route[key] = value
 
                                 # HAProxy config snippets for this domain
                                 if result.haproxy_config:
@@ -280,13 +293,13 @@ class HaproxyConfigGenerator:
                                     if config and config not in self.defaults_plugin_configs:
                                         self.defaults_plugin_configs.append(config)
 
-                            # Store domain plugin configs for this host
-                            easymapping[port]["hosts"][hostname]["plugin_configs"] = plugin_configs_for_host
+                            # Store domain plugin configs for this route
+                            route["plugin_configs"] = plugin_configs_for_host
                         except Exception as e:
                             logger_easyhaproxy.warning(f"Failed to execute domain plugins for {hostname}: {e}")
-                            easymapping[port]["hosts"][hostname]["plugin_configs"] = []
+                            route["plugin_configs"] = []
                     else:
-                        easymapping[port]["hosts"][hostname]["plugin_configs"] = []
+                        route["plugin_configs"] = []
 
                     if certbot or clone_to_ssl:
                         if "443" not in easymapping:
@@ -297,12 +310,25 @@ class HaproxyConfigGenerator:
                                 "hosts": dict(),
                                 "redirect": dict(),
                             }
-                        easymapping["443"]["hosts"][hostname] = dict(easymapping[port]["hosts"][hostname])
-                        easymapping["443"]["hosts"][hostname]["certbot"] = False
-                        easymapping["443"]["hosts"][hostname]["redirect_ssl"] = False
+                        ssl_host = easymapping["443"]["hosts"].get(hostname, {})
+                        ssl_paths = ssl_host.get("paths", {}) | {
+                            path: self._ssl_route(r) for path, r in host.get("paths", {}).items()
+                        }
+                        ssl_host = ssl_host | self._ssl_route(host)
+                        if ssl_paths:
+                            ssl_host["paths"] = ssl_paths
+                        easymapping["443"]["hosts"][hostname] = ssl_host
                         easymapping["443"]["ssl"] = True
+                        cloned_hosts.add((port, hostname))
                         self.certbot_hosts.append(
                             hostname) if certbot and hostname not in self.certbot_hosts else self.certbot_hosts
+                    elif (port, hostname) in cloned_hosts:
+                        # Another path of a host already copied to 443
+                        ssl_host = easymapping["443"]["hosts"][hostname]
+                        if not route_path.is_catch_all:
+                            ssl_host.setdefault("paths", {}).setdefault(route_path, self._ssl_route(route))
+                        elif "containers" not in ssl_host:
+                            ssl_host.update(self._ssl_route({k: v for k, v in host.items() if k != "paths"}))
 
                     # handle SSL
                     ssl_label = self.label.create([definition, "sslcert"])
@@ -314,4 +340,32 @@ class HaproxyConfigGenerator:
                     if self.label.get_bool(self.label.create([definition, "ssl"])):
                         easymapping[port]["ssl"] = True if not clone_to_ssl else False
 
+        # The certificate and the HTTPS redirect belong to the host: one path asking is enough
+        for frontend in easymapping.values():
+            for host in frontend["hosts"].values():
+                for flag in ("certbot", "redirect_ssl"):
+                    if any(route[flag] for route in host.get("paths", {}).values()):
+                        host[flag] = True
+
         return easymapping.values()
+
+    def _route_path(self, definition, mode):
+        path = self.label.get(self.label.create([definition, "path"]), None)
+        path_type = self.label.get(self.label.create([definition, "path_type"]), None)
+        if mode == "tcp" and (path or path_type):
+            logger_easyhaproxy.warning(f"{definition} - A path needs mode http; ignored")
+            return RoutePath()
+        return RoutePath(path, path_type)
+
+    @staticmethod
+    def _routes(host):
+        """The (path, route) pairs of a host in the order HAProxy must test them: the catch-all is the last"""
+        routes = sorted(host.get("paths", {}).items(), key=lambda item: item[0].order)
+        if "containers" in host:
+            routes.append((RoutePath(), host))
+        return routes
+
+    @staticmethod
+    def _ssl_route(route):
+        """The copy of a route for port 443, where the certificate and the redirect are already done"""
+        return {**route, "certbot": False, "redirect_ssl": False}
