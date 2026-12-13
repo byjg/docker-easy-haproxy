@@ -54,7 +54,7 @@ EasyHAProxy follows [Semantic Versioning](https://semver.org/):
   - **MINOR**: New features, plugin additions, backward-compatible changes
   - **PATCH**: Bug fixes, documentation updates, minor improvements
 
-**Current Version:** `6.5.3` (as of Chart.yaml)
+**Current Version:** `6.6.0` (as of Chart.yaml)
 
 ## Automated Release (Recommended)
 
@@ -329,6 +329,7 @@ helm show chart byjg/easyhaproxy
 
 | Version | Release Date | Type  | Highlights                                                                                                                            |
 |---------|--------------|-------|---------------------------------------------------------------------------------------------------------------------------------------|
+| 6.6.0   | 2026-12-13   | Minor | The paths of one host can go to different backends: every path of a Kubernetes Ingress rule, the labels `path` and `path_type` on Docker and Swarm, `paths` in the static YAML. **On upgrade:** an Ingress without a `/` path no longer receives the rest of its host, which answers 404. `balance`, ignored until now, is used by each host and path; an unsupported value falls back to `roundrobin` with a warning |
 | 6.5.3   | 2026-11-11   | Patch | New logo: the welcome page shows it as inline SVG (the page is half the size), and the welcome and error pages use its green for links; the Helm chart icon is the new SVG |
 | 6.5.2   | 2026-10-27   | Patch | A certificate added, replaced or removed in the certificates folder (`/etc/easyhaproxy/certs/haproxy`) is served without restarting the container, as the SSL guide already described; SSL guide examples fixed (`sslcert` on a port 443 definition, not port 80), `clone_to_ssl` reference corrected |
 | 6.5.1   | 2026-10-22   | Patch | One Ingress, container or service the code does not expect is skipped with a warning instead of stopping discovery or crash-looping (e.g. an Ingress without annotations), the new haproxy.cfg is checked before every reload, Kubernetes named Service ports, Docker no longer connects unlabeled containers to its network, EASYHAPROXY_LABEL_PREFIX works in every mode |
