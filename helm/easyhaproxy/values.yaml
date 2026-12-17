@@ -120,7 +120,8 @@ masterNode:
   values:
     - master
 
-# Extra environment variables to inject into the container
+# Extra environment variables to inject into the container.
+# One the chart also sets (e.g. HAPROXY_PASSWORD) replaces the chart's.
 # Supports all Kubernetes env var forms: value, valueFrom (secretKeyRef, configMapKeyRef, fieldRef)
 # extraEnv:
 #   - name: MY_VAR

@@ -67,6 +67,27 @@ Kubernetes only accepts node ports in its node port range (30000-32767 by defaul
 | `easyhaproxy.logLevel.haproxy`     | Log level for HAProxy                               | `DEBUG`    |
 | `easyhaproxy.certbot.email`        | Email address for Let's Encrypt / ACME registration | `""`       |
 
+## Extra Environment Variables
+
+| Value      | Description                                                                                   | Default |
+|------------|-----------------------------------------------------------------------------------------------|---------|
+| `extraEnv` | List of variables for the container, in the Kubernetes form (`value` or `valueFrom`).         | `[]`    |
+
+Use it for any of the [environment variables](environment-variables.md) that has no value of its own in the chart:
+
+```yaml
+extraEnv:
+  - name: EASYHAPROXY_PLUGINS_ENABLED
+    value: cleanup
+  - name: HAPROXY_PASSWORD
+    valueFrom:
+      secretKeyRef:
+        name: easyhaproxy-stats
+        key: password
+```
+
+A variable the chart also sets, like `HAPROXY_PASSWORD` here, replaces the chart's (since chart 2.0.13). To turn the stats off, use `easyhaproxy.stats.enabled: false` rather than `HAPROXY_STATS_ENABLE`: it also removes the ports.
+
 ## Certificate Persistence
 
 Keeps the ACME/Certbot certificates (`/etc/easyhaproxy/certs/certbot`) on a PersistentVolumeClaim, so a pod restart does not request them again and run into the CA rate limits. Recommended whenever `easyhaproxy.certbot.email` is set.

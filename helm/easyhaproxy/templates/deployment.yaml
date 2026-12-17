@@ -80,51 +80,15 @@ spec:
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           env:
-            - name: EASYHAPROXY_DISCOVER
-              value: kubernetes
-            - name: HAPROXY_STATS_ENABLE
-              value: {{ include "easyhaproxy.statsEnabled" . | default "false" | quote }}
-            - name: HAPROXY_USERNAME
-              value: {{ .Values.easyhaproxy.stats.username }}
-            - name: HAPROXY_PASSWORD
-              value: {{ .Values.easyhaproxy.stats.password | quote }}
-            {{- if .Values.easyhaproxy.stats.corsOrigin }}
-            - name: HAPROXY_STATS_CORS_ORIGIN
-              value: {{ .Values.easyhaproxy.stats.corsOrigin | quote }}
+            {{- /* extraEnv wins: a variable it sets is left out of the chart's own, so no name is there twice */}}
+            {{- $extraNames := list }}
+            {{- range .Values.extraEnv }}
+            {{- $extraNames = append $extraNames .name }}
             {{- end }}
-            - name: EASYHAPROXY_REFRESH_CONF
-              value: {{ .Values.easyhaproxy.refresh | quote }}
-            - name: HAPROXY_CUSTOMERRORS
-              value: {{ .Values.easyhaproxy.customErrors | quote}}
-            - name: EASYHAPROXY_SSL_MODE
-              value: {{ .Values.easyhaproxy.sslMode }}
-            - name: EASYHAPROXY_LOG_LEVEL
-              value: {{ .Values.easyhaproxy.logLevel.easyhaproxy }}
-            - name: HAPROXY_LOG_LEVEL
-              value: {{ .Values.easyhaproxy.logLevel.haproxy }}
-            - name: CERTBOT_LOG_LEVEL
-              value: {{ .Values.easyhaproxy.logLevel.certbot }}
-            {{- if .Values.easyhaproxy.certbot.email }}
-            - name: EASYHAPROXY_CERTBOT_EMAIL
-              value: {{ .Values.easyhaproxy.certbot.email }}
+            {{- range $env := include "easyhaproxy.env" . | fromYamlArray }}
+            {{- if not (has $env.name $extraNames) }}
+            {{- toYaml (list $env) | nindent 12 }}
             {{- end }}
-            - name: POD_NAMESPACE
-              valueFrom:
-                fieldRef:
-                  fieldPath: metadata.namespace
-            - name: EASYHAPROXY_UPDATE_INGRESS_STATUS
-              value: {{ .Values.ingressStatus.enabled | quote }}
-            - name: EASYHAPROXY_DEPLOYMENT_MODE
-              value: {{ .Values.ingressStatus.deploymentMode | quote }}
-            {{- if .Values.ingressStatus.externalHostname }}
-            - name: EASYHAPROXY_EXTERNAL_HOSTNAME
-              value: {{ .Values.ingressStatus.externalHostname | quote }}
-            {{- end }}
-            - name: EASYHAPROXY_STATUS_UPDATE_INTERVAL
-              value: {{ .Values.ingressStatus.updateInterval | quote }}
-            {{- if .Values.service.create }}
-            - name: EASYHAPROXY_SERVICE_NAME
-              value: {{ include "easyhaproxy.fullname" . | quote }}
             {{- end }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
