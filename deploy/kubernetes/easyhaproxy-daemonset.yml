@@ -6,7 +6,7 @@ metadata:
   name: ingress-easyhaproxy
   namespace: easyhaproxy
   labels:
-    helm.sh/chart: easyhaproxy-2.0.12
+    helm.sh/chart: easyhaproxy-2.0.13
     app.kubernetes.io/name: easyhaproxy
     app.kubernetes.io/instance: ingress
     app.kubernetes.io/version: "6.6.0"
@@ -20,7 +20,7 @@ metadata:
   name: ingress-easyhaproxy
   namespace: easyhaproxy
   labels:
-    helm.sh/chart: easyhaproxy-2.0.12
+    helm.sh/chart: easyhaproxy-2.0.13
     app.kubernetes.io/name: easyhaproxy
     app.kubernetes.io/instance: ingress
     app.kubernetes.io/version: "6.6.0"
@@ -84,7 +84,7 @@ metadata:
   name: ingress-easyhaproxy
   namespace: easyhaproxy
   labels:
-    helm.sh/chart: easyhaproxy-2.0.12
+    helm.sh/chart: easyhaproxy-2.0.13
     app.kubernetes.io/name: easyhaproxy
     app.kubernetes.io/instance: ingress
     app.kubernetes.io/version: "6.6.0"
@@ -106,7 +106,7 @@ metadata:
   name: ingress-easyhaproxy
   namespace: easyhaproxy
   labels:
-    helm.sh/chart: easyhaproxy-2.0.12
+    helm.sh/chart: easyhaproxy-2.0.13
     app.kubernetes.io/name: easyhaproxy
     app.kubernetes.io/instance: ingress
     app.kubernetes.io/version: "6.6.0"
@@ -163,7 +163,7 @@ spec:
             - name: HAPROXY_USERNAME
               value: admin
             - name: HAPROXY_PASSWORD
-              value: "password"
+              value: password
             - name: EASYHAPROXY_REFRESH_CONF
               value: "10"
             - name: HAPROXY_CUSTOMERRORS
@@ -183,7 +183,7 @@ spec:
             - name: EASYHAPROXY_UPDATE_INGRESS_STATUS
               value: "true"
             - name: EASYHAPROXY_DEPLOYMENT_MODE
-              value: "auto"
+              value: auto
             - name: EASYHAPROXY_STATUS_UPDATE_INTERVAL
               value: "30"
 
@@ -194,7 +194,7 @@ kind: IngressClass
 metadata:
   name: easyhaproxy
   labels:
-    helm.sh/chart: easyhaproxy-2.0.12
+    helm.sh/chart: easyhaproxy-2.0.13
     app.kubernetes.io/name: easyhaproxy
     app.kubernetes.io/instance: ingress
     app.kubernetes.io/version: "6.6.0"
